@@ -1,0 +1,24 @@
+# FOR TEACHING ONLY - not wired up and never executed by this repo.
+# AWS CodeBuild equivalent of .github/workflows/ci.yml.
+# CodeBuild reads this file (buildspec.yml) from the repo root by default,
+# or from a path you set in the CodeBuild project (e.g. aws/buildspec.yml).
+version: 0.2
+
+phases:
+  install:                    # like "setup-node" in GitHub Actions
+    runtime-versions:
+      nodejs: 22
+  build:                      # like the "npm test" step
+    commands:
+      - echo "Running unit tests"
+      - npm test
+  post_build:                 # runs after build; only if tests passed
+    commands:
+      - echo "Building the site"
+      - npm run build
+
+# Like "upload-artifact": what CodeBuild saves for the next stage (CodePipeline).
+artifacts:
+  base-directory: dist
+  files:
+    - '**/*'

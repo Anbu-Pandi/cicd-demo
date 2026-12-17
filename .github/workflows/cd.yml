@@ -1,0 +1,87 @@
+# CD = Continuous Deployment.
+# Goal: when CI succeeds on main, automatically publish the site to GitHub Pages.
+# It can also be started by hand to deploy ANY older commit = ROLLBACK.
+# (AWS equivalent: CodePipeline + CodeDeploy)
+#
+# One-time setup: repo Settings -> Pages -> Source = "GitHub Actions".
+name: CD
+
+on:
+  # Trigger 1: automatic. Runs after the workflow named "CI" finishes.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]      # only for runs on the main branch
+
+  # Trigger 2: manual (Actions tab -> CD -> Run workflow).
+  # Type an old commit SHA or tag in "ref" to roll back to it.
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit SHA or tag to deploy (leave empty = latest main). Use this to ROLL BACK."
+        required: false
+        default: ""
+
+# Permissions needed by GitHub Pages deployment.
+permissions:
+  contents: read    # read the code
+  pages: write      # publish to GitHub Pages
+  id-token: write   # prove to Pages that this deploy is really from this workflow
+
+# Only one deploy at a time. A new deploy waits for the running one to finish
+# (we do not cancel a half-finished deploy).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Run when started by hand, OR when CI passed on a push (not a PR).
+    # If CI failed (red), this condition is false and NOTHING is deployed.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    steps:
+      # Which code do we deploy?
+      #  - manual run: the ref typed by the user (empty = the branch the run was started on)
+      #  - after CI:   the exact commit that CI just tested
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.event.workflow_run.head_sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Safety net: test again, so even a rollback target is verified.
+      - name: Run unit tests
+        run: npm test
+
+      # Record the REAL commit being deployed in dist/version.json.
+      - name: Build
+        run: COMMIT_SHA="$(git rev-parse HEAD)" npm run build
+
+      # Tell GitHub Pages we are about to deploy.
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      # Package dist/ as a "Pages artifact".
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/
+
+  deploy:
+    needs: build            # wait for the build job
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages    # the Pages "environment" (shows up under Settings -> Environments)
+      url: ${{ steps.deployment.outputs.page_url }}   # link to the live site
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

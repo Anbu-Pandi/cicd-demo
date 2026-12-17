@@ -1,0 +1,48 @@
+# CI = Continuous Integration.
+# Goal: every time someone pushes code, automatically TEST it and BUILD it,
+# so problems are found in minutes, not weeks.
+# (AWS equivalent: CodeBuild + aws/buildspec.yml)
+name: CI
+
+# WHEN does this workflow run?
+on:
+  push:            # on every push...
+    branches: ['**']   # ...to ANY branch
+  pull_request:    # and whenever a pull request is opened/updated
+
+# Least privilege: CI only needs to read the code.
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    # A fresh Linux virtual machine is created for every run.
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Download our repository code onto the VM.
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # 2. Install Node.js (the app has no npm dependencies, so no "npm ci" needed).
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # 3. Run unit tests. If any test fails, the job turns RED and
+      #    all later steps are skipped (and CD will not deploy).
+      - name: Run unit tests
+        run: npm test
+
+      # 4. Build: copy src/ to dist/ and write dist/version.json.
+      - name: Build
+        run: npm run build
+
+      # 5. Save the build output so you can download it from the run page.
+      #    (Similar to the "artifacts" section of a CodeBuild buildspec.)
+      - name: Upload dist as artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error

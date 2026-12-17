@@ -1,0 +1,26 @@
+# FOR TEACHING ONLY - not wired up and never executed by this repo.
+# AWS CodeDeploy deployment instructions for an EC2 (Amazon Linux + nginx) web server.
+# The deployment bundle contains the build output (dist/) plus aws/scripts/.
+version: 0.0
+os: linux
+
+# Step "Install": copy files from the bundle onto the server.
+files:
+  - source: /
+    destination: /usr/share/nginx/html
+
+# Lifecycle hooks run in this order. If a hook script fails,
+# the deployment fails and CodeDeploy can ROLL BACK automatically.
+hooks:
+  BeforeInstall:
+    - location: scripts/before_install.sh    # stop/prepare the old version
+      timeout: 60
+      runas: root
+  AfterInstall:
+    - location: scripts/after_install.sh     # fix file permissions, restart web server
+      timeout: 60
+      runas: root
+  ValidateService:
+    - location: scripts/validate_service.sh  # health check: is the new version really up?
+      timeout: 60
+      runas: root
